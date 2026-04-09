@@ -37,7 +37,7 @@ An autonomous prediction market trading agent that uses **tiered LLM reasoning**
 ### 1. Clone & Install
 
 ```bash
-git clone https://github.com/lmhtq1991/polymarket-ai-agent.git
+git clone https://github.com/lmhtq/polymarket-ai-agent.git
 cd polymarket-ai-agent
 pip install -r requirements.txt
 ```
