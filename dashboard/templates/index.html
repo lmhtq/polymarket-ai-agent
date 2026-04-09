@@ -1,0 +1,211 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta http-equiv="refresh" content="60">
+<title>Polymarket Agent</title>
+<style>
+:root{--bg:#070a12;--fg:#eaf0ff;--muted:#a9b7d0;--card:#111a2a;--line:rgba(255,255,255,.10);--link:#7ab7ff;--accent:#3ddc97;--red:#ff5c5c;--yellow:#ffd866}
+*{margin:0;padding:0;box-sizing:border-box}
+body{font-family:ui-sans-serif,system-ui,-apple-system,Segoe UI,Roboto,Arial;background:var(--bg);color:var(--fg);font-size:14px;line-height:1.5}
+.wrap{max-width:1100px;margin:0 auto;padding:24px 20px}
+h1{font-size:22px;letter-spacing:-0.3px;margin-bottom:4px}
+.subtitle{color:var(--muted);font-size:12px;margin-bottom:20px}
+.badge{display:inline-block;padding:2px 8px;border-radius:6px;font-size:11px;font-weight:600}
+.badge-live{background:rgba(61,220,151,.18);color:var(--accent)}
+.badge-dry{background:rgba(255,216,102,.18);color:var(--yellow)}
+
+/* Cards grid */
+.cards{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:10px;margin-bottom:24px}
+.card{background:linear-gradient(180deg,rgba(255,255,255,.06),rgba(255,255,255,.02));border:1px solid var(--line);border-radius:12px;padding:14px}
+.card .label{font-size:11px;color:var(--muted);text-transform:uppercase;letter-spacing:.1px;margin-bottom:4px}
+.card .value{font-size:22px;font-weight:600;font-variant-numeric:tabular-nums}
+.card .value.pos{color:var(--accent)}
+.card .value.neg{color:var(--red)}
+
+/* Section */
+.section{margin-bottom:24px}
+.section h2{font-size:13px;text-transform:uppercase;letter-spacing:.15px;color:#cfe2ff;margin-bottom:10px;border-bottom:1px solid var(--line);padding-bottom:6px}
+
+/* Tables */
+table{width:100%;border-collapse:collapse;font-size:13px}
+th{text-align:left;color:var(--muted);font-weight:500;font-size:11px;text-transform:uppercase;letter-spacing:.05px;padding:6px 8px;border-bottom:1px solid var(--line)}
+td{padding:6px 8px;border-bottom:1px solid rgba(255,255,255,.04)}
+tr:hover{background:rgba(255,255,255,.03)}
+.mono{font-family:ui-monospace,SFMono-Regular,Menlo,Monaco,Consolas,monospace;font-size:12px}
+.truncate{max-width:260px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.right{text-align:right}
+
+/* Chart */
+#pnlChart{width:100%;height:200px;margin-top:8px}
+
+/* Footer */
+.footer{color:var(--muted);font-size:11px;text-align:center;margin-top:32px;padding-top:12px;border-top:1px solid var(--line)}
+
+@media(max-width:600px){
+  .cards{grid-template-columns:repeat(2,1fr)}
+  .wrap{padding:14px 10px}
+  table{font-size:12px}
+  th,td{padding:4px 5px}
+}
+</style>
+</head>
+<body>
+<div class="wrap">
+
+<h1>Polymarket Agent
+{% if summary.dry_run %}
+<span class="badge badge-dry">DRY RUN</span>
+{% else %}
+<span class="badge badge-live">LIVE</span>
+{% endif %}
+</h1>
+<div class="subtitle">Last updated: {{ now }}</div>
+
+<!-- Summary cards -->
+<div class="cards">
+  <div class="card">
+    <div class="label">Equity</div>
+    <div class="value">${{ "%.2f"|format(summary.equity) }}</div>
+  </div>
+  <div class="card">
+    <div class="label">Total P&amp;L</div>
+    <div class="value {{ 'pos' if summary.total_pnl >= 0 else 'neg' }}">${{ "%.2f"|format(summary.total_pnl) }}</div>
+  </div>
+  <div class="card">
+    <div class="label">Cash</div>
+    <div class="value">${{ "%.2f"|format(summary.cash) }}</div>
+  </div>
+  <div class="card">
+    <div class="label">Positions</div>
+    <div class="value">{{ summary.num_positions }} / ${{ "%.0f"|format(summary.market_value) }}</div>
+  </div>
+  <div class="card">
+    <div class="label">Unrealized</div>
+    <div class="value {{ 'pos' if summary.unrealized_pnl >= 0 else 'neg' }}">${{ "%.2f"|format(summary.unrealized_pnl) }}</div>
+  </div>
+</div>
+
+<!-- Positions -->
+<div class="section">
+<h2>Open Positions ({{ positions|length }})</h2>
+{% if positions %}
+<table>
+<thead><tr><th>Market</th><th>Side</th><th class="right">Qty</th><th class="right">Cost</th><th class="right">Now</th><th class="right">P&amp;L</th><th class="right">Stop Dist</th></tr></thead>
+<tbody>
+{% for p in positions %}
+<tr>
+  <td class="truncate" title="{{ p.question or p.condition_id }}">{{ (p.question or p.condition_id)[:50] }}</td>
+  <td>{{ p.outcome }}</td>
+  <td class="right mono">{{ "%.1f"|format(p.size) }}</td>
+  <td class="right mono">{{ "%.3f"|format(p.avg_cost) }}</td>
+  <td class="right mono">{{ "%.3f"|format(p.current_price or 0) }}</td>
+  <td class="right mono {{ 'pos' if (p.unrealized_pnl or 0) >= 0 else 'neg' }}">${{ "%.2f"|format(p.unrealized_pnl or 0) }}</td>
+  <td class="right mono">{{ "%.0f"|format(p.stop_distance) }}%</td>
+</tr>
+{% endfor %}
+</tbody>
+</table>
+{% else %}
+<p style="color:var(--muted);font-size:13px">No open positions</p>
+{% endif %}
+</div>
+
+<!-- Recent Trades -->
+<div class="section">
+<h2>Recent Trades</h2>
+{% if trades %}
+<table>
+<thead><tr><th>Time</th><th>Market</th><th>Side</th><th>Outcome</th><th class="right">Price</th><th class="right">Size</th><th>Status</th></tr></thead>
+<tbody>
+{% for t in trades %}
+<tr>
+  <td class="mono">{{ t.created_at|default(0)|int }}</td>
+  <td class="truncate" title="{{ t.question or t.condition_id }}">{{ (t.question or t.condition_id)[:40] }}</td>
+  <td>{{ t.side }}</td>
+  <td>{{ t.outcome }}</td>
+  <td class="right mono">{{ "%.3f"|format(t.price or 0) }}</td>
+  <td class="right mono">${{ "%.1f"|format(t.size_usdc or 0) }}</td>
+  <td>{{ t.status }}</td>
+</tr>
+{% endfor %}
+</tbody>
+</table>
+{% else %}
+<p style="color:var(--muted);font-size:13px">No trades yet</p>
+{% endif %}
+</div>
+
+<!-- Signal Queue -->
+<div class="section">
+<h2>Signal Queue</h2>
+{% if signals %}
+<table>
+<thead><tr><th>Market</th><th>Tier</th><th class="right">Edge</th><th class="right">Conf</th><th>Action</th><th>Reasoning</th></tr></thead>
+<tbody>
+{% for s in signals %}
+<tr>
+  <td class="truncate" title="{{ s.question or s.condition_id }}">{{ (s.question or s.condition_id)[:40] }}</td>
+  <td class="mono">T{{ s.llm_tier }}</td>
+  <td class="right mono">{{ "%.1f"|format(s.edge_pct or 0) }}%</td>
+  <td class="right mono">{{ s.confidence }}</td>
+  <td>{{ s.recommended }}</td>
+  <td class="truncate" style="max-width:200px" title="{{ s.reasoning }}">{{ (s.reasoning or '')[:60] }}</td>
+</tr>
+{% endfor %}
+</tbody>
+</table>
+{% else %}
+<p style="color:var(--muted);font-size:13px">No pending signals</p>
+{% endif %}
+</div>
+
+<!-- Equity Chart -->
+<div class="section">
+<h2>Equity Curve</h2>
+<canvas id="pnlChart"></canvas>
+</div>
+
+<div class="footer">Polymarket AI Agent &mdash; github.com/lmhtq1991/polymarket-ai-agent</div>
+</div>
+
+<script src="https://cdn.jsdelivr.net/npm/chart.js@4/dist/chart.umd.min.js"></script>
+<script>
+const pnlData = {{ pnl_series | tojson }};
+const INITIAL_CAPITAL = 200;
+if(pnlData.length > 0) {
+  const ctx = document.getElementById('pnlChart').getContext('2d');
+  // Equity = initial capital + cumulative realized + snapshot unrealized
+  let cumRealized = 0;
+  const equity = pnlData.map(d => {
+    cumRealized += (d.realized_pnl || 0);
+    return +(INITIAL_CAPITAL + cumRealized + (d.unrealized_pnl || 0)).toFixed(2);
+  });
+  new Chart(ctx, {
+    type: 'line',
+    data: {
+      labels: pnlData.map(d => d.date),
+      datasets: [{
+        label: 'Equity ($)',
+        data: equity,
+        borderColor: equity[equity.length-1] >= INITIAL_CAPITAL ? '#3ddc97' : '#ff5c5c',
+        backgroundColor: 'rgba(61,220,151,0.08)',
+        fill: true,
+        tension: 0.3,
+        pointRadius: 2,
+      }]
+    },
+    options: {
+      responsive: true,
+      plugins: { legend: { display: false } },
+      scales: {
+        x: { ticks: { color: '#a9b7d0', font: { size: 10 } }, grid: { color: 'rgba(255,255,255,0.05)' } },
+        y: { ticks: { color: '#a9b7d0', font: { size: 10 }, callback: v => '$'+v }, grid: { color: 'rgba(255,255,255,0.05)' } }
+      }
+    }
+  });
+}
+</script>
+</body>
+</html>
